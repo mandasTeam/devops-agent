@@ -1,0 +1,10 @@
+{
+  "consultar_ci": [
+    {
+      "quando": {
+        "execucao": 814
+      },
+      "erro": "timeout de leitura após 30 s nas duas tentativas"
+    }
+  ]
+}
