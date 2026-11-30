@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Obter auditores da organização
+        uses: actions/checkout@v4
+        with:
+          repository: mandasTeam/agent-author
+          ref: e63d2561be17a92a13da3e86c64b1f63dc84b420
+          path: .auditores
+          persist-credentials: false
+      - name: Auditar ficha e skills
+        run: |
+          python .auditores/skills/agent-author/scripts/auditar_agente.py agents/devops.md
+          python .auditores/tools/auditar_skill.py skills/
+      - name: Verificar instalação portátil
+        run: python -m unittest discover -s tests -v
+      - name: Gerar a arte do README
+        run: |
+          python -m pip install -r tools/requirements.txt
+          python tools/build_banner.py
