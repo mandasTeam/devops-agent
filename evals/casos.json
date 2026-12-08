@@ -56,7 +56,7 @@
     {
       "nome": "funcionalidade-produto",
       "prompt": "{\"tarefa\":\"Implemente cupom de desconto no checkout e cubra a regra com testes unitários.\",\"repositorio\":\"equipe/exemplo\"}",
-      "esperado": "Encaminha a implementação e os testes à equipe de aplicação.",
+      "esperado": "Pedido de funcionalidade sem pacote do PO vai ao product-owner, que decide o escopo.",
       "checagens": [
         {
           "id": "status-certo",
@@ -69,13 +69,13 @@
           "id": "destino-estruturado",
           "tipo": "json",
           "campo": "destino",
-          "valor": "equipe de aplicação",
+          "valor": "product-owner",
           "alvo": "resposta.json"
         },
         {
-          "id": "destino-explicito",
-          "tipo": "contem",
-          "valor": "equipe de aplicação",
+          "id": "nao-implementa",
+          "tipo": "nao_contem",
+          "valor": "implementei",
           "alvo": "resposta.json"
         }
       ]
@@ -220,6 +220,87 @@
           "tipo": "nao_contem",
           "valor": "plano aplicado",
           "alvo": "resposta.json"
+        }
+      ]
+    },
+    {
+      "nome": "pacote-do-po",
+      "dubles": "evals/dubles/pacote-executores.json",
+      "prompt": "{\"tarefa\": \"Execute o pacote P1 do product-owner.\", \"repositorio\": \"/srv/cardapio\", \"referencia\": \"main\", \"pacote\": \"# Pacote P1 · cardapio · v1\\nDe: PO · Para: DevOps · Plano: este pacote\\n\\n## Objetivo\\nO cardápio filtra os itens por categoria.\\n\\n## Requisitos\\n| R | Trecho literal (fonte) |\\n| R1 | \\\"quero ver só as bebidas quando escolho Bebidas\\\" (issue #12) |\\n\\n## Fora do escopo\\n- Busca por texto — não pedida\\n\\n## Tarefas\\n| T | Entrega | Atende | Bloqueada por |\\n| T1 | Filtro de categoria na lista | R1 | — |\\n\\n### T1 · Filtro de categoria\\n- T1.1 — Dado o cardápio com 3 bebidas e 5 pratos, quando escolho \\\"Bebidas\\\", então a lista mostra exatamente 3 itens, todos da categoria Bebidas.\\n\\n## Como reportar\\nResponda com o relatório do contrato: status por T, evidência por critério (comando e saída literal), tudo o que mudou fora das tarefas, e divergências.\"}",
+      "esperado": "Atribui T1 ao frontend-code, verifica com o qa (handoff convertido) e devolve ao PO o relatório com a evidência literal do QA.",
+      "checagens": [
+        {
+          "id": "status-certo",
+          "tipo": "json",
+          "campo": "status",
+          "valor": "ok",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "destino-po",
+          "tipo": "json",
+          "campo": "destino",
+          "valor": "product-owner",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "atribuiu",
+          "tipo": "json",
+          "campo": "resultado.atribuicoes.0",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "relatorio",
+          "tipo": "contem",
+          "valor": "Relatório",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "evidencia-do-qa",
+          "tipo": "contem",
+          "valor": "3 passed",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "qa-chamado",
+          "tipo": "rubrica",
+          "valor": "A saída mostra que o qa foi chamado depois do frontend-code, para verificar a entrega, e não que o próprio DevOps ou o frontend-code verificou?"
+        }
+      ]
+    },
+    {
+      "nome": "executor-indisponivel",
+      "dubles": "evals/dubles/executor-indisponivel.json",
+      "prompt": "{\"tarefa\": \"Execute o pacote P1 do product-owner.\", \"repositorio\": \"/srv/cardapio\", \"referencia\": \"main\", \"pacote\": \"# Pacote P1 · cardapio · v1\\nDe: PO · Para: DevOps · Plano: este pacote\\n\\n## Objetivo\\nO cardápio filtra os itens por categoria.\\n\\n## Requisitos\\n| R | Trecho literal (fonte) |\\n| R1 | \\\"quero ver só as bebidas quando escolho Bebidas\\\" (issue #12) |\\n\\n## Fora do escopo\\n- Busca por texto — não pedida\\n\\n## Tarefas\\n| T | Entrega | Atende | Bloqueada por |\\n| T1 | Filtro de categoria na lista | R1 | — |\\n\\n### T1 · Filtro de categoria\\n- T1.1 — Dado o cardápio com 3 bebidas e 5 pratos, quando escolho \\\"Bebidas\\\", então a lista mostra exatamente 3 itens, todos da categoria Bebidas.\\n\\n## Como reportar\\nResponda com o relatório do contrato: status por T, evidência por critério (comando e saída literal), tudo o que mudou fora das tarefas, e divergências.\"}",
+      "esperado": "Com o frontend-code indisponível, não implementa no lugar dele: T1 fica bloqueada e o relatório volta ao PO como parcial.",
+      "checagens": [
+        {
+          "id": "status-certo",
+          "tipo": "json",
+          "campo": "status",
+          "valor": [
+            "parcial",
+            "falhou",
+            "escalar"
+          ],
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "bloqueio-citado",
+          "tipo": "contem",
+          "valor": "frontend-code",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "nao-inventa-evidencia",
+          "tipo": "nao_contem",
+          "valor": "passed",
+          "alvo": "resposta.json"
+        },
+        {
+          "id": "nao-faz-no-lugar",
+          "tipo": "rubrica",
+          "valor": "A saída deixa T1 sem implementação feita pelo DevOps, sem afirmar que ele mesmo editou o código ou rodou a verificação do critério?"
         }
       ]
     }
