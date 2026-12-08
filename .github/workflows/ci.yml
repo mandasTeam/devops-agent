@@ -30,7 +30,9 @@ jobs:
         run: |
           python .auditores/skills/agent-author/scripts/auditar_agente.py agents/devops.md
           python .auditores/tools/auditar_skill.py skills/
-      - name: Verificar instalação portátil
+      - name: Os arquivos de Claude Code e Codex batem com a ficha
+        run: python tools/gerar_adaptadores.py --verificar
+      - name: Verificar instalação portátil e num projeto
         run: python -m unittest discover -s tests -v
       - name: Gerar a arte do README
         run: |
