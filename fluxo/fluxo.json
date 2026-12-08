@@ -1,0 +1,8 @@
+{
+  "descricao": "Quem pode criar qual subagente. A chave é quem chama; '(sessão principal)' é a sessão sem agente. O fluxo começa no product-owner, que passa o pacote ao devops, que atribui as tarefas aos executores. Acrescente um executor novo (ex.: backend-code) na lista do devops.",
+  "delega": {
+    "(sessão principal)": ["product-owner"],
+    "product-owner": ["devops"],
+    "devops": ["frontend-autoral", "frontend-code", "qa"]
+  }
+}
