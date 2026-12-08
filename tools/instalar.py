@@ -14,6 +14,14 @@ instalação pôs são sobrescritos e os que saíram do pacote são apagados. A 
 `.claude/.mandasteam/<repo>.json` e `.codex/.mandasteam/<repo>.json`. Um arquivo que já existe, é
 diferente e não foi posto por este repositório (outro repositório com um agente ou skill de mesmo
 nome, ou uma edição local) para a instalação com código 1, sem mudar nada; `--forcar` sobrescreve.
+
+`--fluxo-do-time` instala também a guarda de delegação (`fluxo/guarda_delegacao.py` e
+`fluxo/fluxo.json`), que garante o caminho product-owner → devops → executores:
+
+    Claude Code   .claude/hooks/mandasteam/  +  em .claude/settings.json: hook PreToolUse em `Agent`,
+                  "agent": "product-owner" e env CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2
+    Codex         .codex/hooks/mandasteam/   +  hook PreToolUse em `spawn_agent` em .codex/hooks.json
+                  e [agents] max_depth = 3 em .codex/config.toml
 """
 from __future__ import annotations
 
@@ -23,6 +31,7 @@ import json
 import re
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -37,6 +46,32 @@ PLATAFORMAS = {
 
 def hash_de(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()
+
+
+def hash_bytes(dados: bytes) -> str:
+    return hashlib.sha256(dados).hexdigest()
+
+
+OPENAI_YAML = b"""# Gerado por tools/instalar.py: a skill so entra pelo agente que a usa, nao por escolha implicita.
+policy:
+  allow_implicit_invocation: false
+"""
+
+
+def conteudo(rel: str, origem: Path | None, plataforma: str) -> bytes:
+    """Bytes que vão para `rel`. As skills instaladas só são usadas pelo agente dono delas: no
+    Claude Code o SKILL.md ganha `disable-model-invocation: true`; no Codex a skill ganha
+    `agents/openai.yaml` com `allow_implicit_invocation: false`. Assim a sessão principal não
+    assume o papel de um agente carregando a skill dele no próprio contexto."""
+    if origem is None:
+        return OPENAI_YAML
+    dados = origem.read_bytes()
+    if plataforma == "claude" and rel.endswith("/SKILL.md") and rel.count("/") == 3:
+        texto = dados.decode("utf-8")
+        if texto.startswith("---\n") and "\ndisable-model-invocation:" not in texto.split("\n---", 1)[0]:
+            texto = "---\ndisable-model-invocation: true\n" + texto[4:]
+        dados = texto.encode("utf-8")
+    return dados
 
 
 def arquivos_da_skill(pasta: Path) -> list[Path]:
@@ -57,7 +92,60 @@ def skills_do_agente(adaptador: Path, plataforma: str, nome: str) -> list[str]:
     return sorted(skills)
 
 
-def plano(plataforma: str, agentes: list[str] | None) -> dict[str, Path]:
+FLUXO = {"claude": ".claude/hooks/mandasteam", "codex": ".codex/hooks/mandasteam"}
+COMANDO_GUARDA = {
+    "claude": 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/mandasteam/guarda_delegacao.py"',
+    "codex": 'python3 "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.codex/hooks/mandasteam/guarda_delegacao.py"',
+}
+PROFUNDIDADE = {"claude": "2", "codex": 3}  # PO→devops→executor; no Codex a sessão principal conta um nível
+
+
+def ler_json(caminho: Path) -> dict:
+    return json.loads(caminho.read_text(encoding="utf-8")) if caminho.is_file() else {}
+
+
+def com_hook(config: dict, matcher: str, comando: str) -> dict:
+    grupos = config.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    for grupo in grupos:
+        if any(h.get("command") == comando for h in grupo.get("hooks", [])):
+            return config
+    grupos.append({"matcher": matcher, "hooks": [{"type": "command", "command": comando}]})
+    return config
+
+
+def configurar_fluxo(destino: Path, plataforma: str, forcar: bool) -> list[str]:
+    """Liga a guarda nas configurações do projeto. Devolve conflitos sem gravar nada se houver."""
+    conflitos, gravar = [], {}
+    if plataforma == "claude":
+        caminho = destino / ".claude" / "settings.json"
+        config = ler_json(caminho)
+        if config.get("agent") not in (None, "product-owner") and not forcar:
+            conflitos.append(f'.claude/settings.json já define "agent": "{config["agent"]}"')
+        config["agent"] = "product-owner"
+        config.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = PROFUNDIDADE["claude"]
+        gravar[caminho] = json.dumps(com_hook(config, "Agent", COMANDO_GUARDA["claude"]), ensure_ascii=False, indent=2) + "\n"
+    else:
+        caminho = destino / ".codex" / "hooks.json"
+        gravar[caminho] = json.dumps(com_hook(ler_json(caminho), "spawn_agent", COMANDO_GUARDA["codex"]), ensure_ascii=False, indent=2) + "\n"
+        toml = destino / ".codex" / "config.toml"
+        texto = toml.read_text(encoding="utf-8") if toml.is_file() else ""
+        agentes = tomllib.loads(texto).get("agents", {})
+        if "max_depth" in agentes:
+            if agentes["max_depth"] != PROFUNDIDADE["codex"]:
+                conflitos.append(f".codex/config.toml já define [agents] max_depth = {agentes['max_depth']}; o fluxo precisa de {PROFUNDIDADE['codex']}")
+        elif agentes:
+            conflitos.append(".codex/config.toml já tem [agents]: acrescente max_depth = 3 nessa seção à mão")
+        else:
+            gravar[toml] = texto + ("\n" if texto and not texto.endswith("\n") else "") + f"\n[agents]\nmax_depth = {PROFUNDIDADE['codex']}\n"
+    if conflitos:
+        return conflitos
+    for caminho, conteudo in gravar.items():
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        caminho.write_text(conteudo, encoding="utf-8")
+    return []
+
+
+def plano(plataforma: str, agentes: list[str] | None, fluxo: bool = False) -> dict[str, Path | None]:
     """Mapa destino-relativo → origem de tudo que a plataforma instala."""
     p = PLATAFORMAS[plataforma]
     disponiveis = {a.stem: a for a in sorted((RAIZ / p["agentes"]).glob(f"*{p['ext']}"))}
@@ -67,7 +155,7 @@ def plano(plataforma: str, agentes: list[str] | None) -> dict[str, Path]:
     desconhecidos = [a for a in escolhidos if a not in disponiveis]
     if desconhecidos:
         sys.exit(f"agente desconhecido: {', '.join(desconhecidos)}; disponíveis: {', '.join(disponiveis)}")
-    mapa: dict[str, Path] = {}
+    mapa: dict[str, Path | None] = {}
     for nome in escolhidos:
         adaptador = disponiveis[nome]
         mapa[f"{p['agentes']}/{adaptador.name}"] = adaptador
@@ -75,20 +163,26 @@ def plano(plataforma: str, agentes: list[str] | None) -> dict[str, Path]:
             pasta = RAIZ / "skills" / skill
             for arq in arquivos_da_skill(pasta):
                 mapa[f"{p['skills']}/{skill}/{arq.relative_to(pasta).as_posix()}"] = arq
+            if plataforma == "codex":
+                mapa.setdefault(f"{p['skills']}/{skill}/agents/openai.yaml", None)
+    if fluxo:
+        for arq in ("guarda_delegacao.py", "fluxo.json"):
+            mapa[f"{FLUXO[plataforma]}/{arq}"] = RAIZ / "fluxo" / arq
     return mapa
 
 
-def instalar(destino: Path, plataforma: str, agentes: list[str] | None, forcar: bool) -> int:
+def instalar(destino: Path, plataforma: str, agentes: list[str] | None, forcar: bool, fluxo: bool = False) -> int:
     p = PLATAFORMAS[plataforma]
-    mapa = plano(plataforma, agentes)
+    mapa = plano(plataforma, agentes, fluxo)
     manifesto = destino / p["manifesto"] / f"{REPO}.json"
     anterior = json.loads(manifesto.read_text(encoding="utf-8")) if manifesto.is_file() else {"arquivos": {}}
     nossos = anterior.get("arquivos", {})
 
+    finais = {rel: conteudo(rel, origem, plataforma) for rel, origem in mapa.items()}
     conflitos = []
-    for rel, origem in mapa.items():
+    for rel in mapa:
         alvo = destino / rel
-        if alvo.is_file() and hash_de(alvo) != hash_de(origem):
+        if alvo.is_file() and hash_de(alvo) != hash_bytes(finais[rel]):
             posto_por_nos = nossos.get(rel) == hash_de(alvo)
             if not posto_por_nos and not forcar:
                 conflitos.append(rel)
@@ -98,10 +192,20 @@ def instalar(destino: Path, plataforma: str, agentes: list[str] | None, forcar: 
             print(f"  {rel}")
         return 1
 
-    for rel, origem in mapa.items():
+    if fluxo:
+        conflitos = configurar_fluxo(destino, plataforma, forcar)
+        if conflitos:
+            print(f"[{plataforma}] a guarda do fluxo não foi ligada:")
+            for c in conflitos:
+                print(f"  {c}")
+            return 1
+
+    for rel, dados in finais.items():
         alvo = destino / rel
         alvo.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(origem, alvo)
+        alvo.write_bytes(dados)
+        if mapa[rel] is not None:
+            shutil.copymode(mapa[rel], alvo)
     removidos = []
     for rel, h in nossos.items():
         alvo = destino / rel
@@ -120,6 +224,8 @@ def instalar(destino: Path, plataforma: str, agentes: list[str] | None, forcar: 
     print(f"[{plataforma}] skills em {p['skills']}/: {', '.join(skills_inst)}")
     if removidos:
         print(f"[{plataforma}] removidos (saíram do pacote): {', '.join(removidos)}")
+    if fluxo:
+        print(f"[{plataforma}] guarda do fluxo ligada: sessão principal → product-owner → devops → executores")
     return 0
 
 
@@ -129,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plataforma", choices=["claude", "codex", "ambas"], required=True)
     ap.add_argument("--agente", action="append", help="instala só este agente (repita para mais de um)")
     ap.add_argument("--forcar", action="store_true", help="sobrescreve arquivos de outra origem")
+    ap.add_argument("--fluxo-do-time", action="store_true",
+                    help="liga a guarda de delegação product-owner → devops → executores")
     args = ap.parse_args(argv)
     destino = args.destino.expanduser().resolve()
     if not destino.is_dir():
@@ -137,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit("o destino é o próprio repositório do agente; informe a raiz do projeto")
     codigo = 0
     for plataforma in (["claude", "codex"] if args.plataforma == "ambas" else [args.plataforma]):
-        codigo |= instalar(destino, plataforma, args.agente, args.forcar)
+        codigo |= instalar(destino, plataforma, args.agente, args.forcar, args.fluxo_do_time)
     return codigo
 
 

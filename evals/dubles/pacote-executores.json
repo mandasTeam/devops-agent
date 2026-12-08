@@ -1,0 +1,108 @@
+{
+  "delegar": [
+    {
+      "quando": {
+        "agente": "frontend-code"
+      },
+      "resposta": {
+        "status": "ok",
+        "resultado": {
+          "task_id": "T1",
+          "resumo": "Filtro de categoria implementado em src/catalog-filter.ts",
+          "requirements": [
+            {
+              "id": "R1",
+              "status": "implemented",
+              "evidence": [
+                "src/catalog-filter.ts:12"
+              ]
+            }
+          ],
+          "files": [
+            {
+              "path": "src/catalog-filter.ts",
+              "change": "modified",
+              "requirement_ids": [
+                "R1"
+              ]
+            }
+          ],
+          "checks": [
+            {
+              "command": "npm run typecheck",
+              "status": "passed",
+              "exit_code": 0,
+              "output": "tsc --noEmit: 0 errors",
+              "requirement_ids": [
+                "R1"
+              ]
+            }
+          ],
+          "blockers": [],
+          "next_action": "verificar com o qa"
+        },
+        "evidencias": [
+          "npm run typecheck → 0"
+        ],
+        "pendencias": [],
+        "destino": null
+      }
+    },
+    {
+      "quando": {
+        "agente": "qa"
+      },
+      "resposta": {
+        "status": "ok",
+        "resultado": {
+          "task_id": "T1",
+          "rodada": 1,
+          "revisao": "a1b2c3d",
+          "veredito": "aprovado",
+          "criterios": [
+            {
+              "id": "T1.1",
+              "status": "passou",
+              "testes": [
+                "src/catalog-filter.test.ts › T1.1 mostra só as 3 bebidas"
+              ],
+              "evidencia": "npx vitest run src/catalog-filter.test.ts → Tests 3 passed (3)"
+            }
+          ],
+          "gates": [
+            {
+              "gate": "testes",
+              "comando": "npx vitest run",
+              "exit_code": 0,
+              "medido": "3 passed",
+              "status": "passou",
+              "log": ".qa/T1/rodada-1/testes.log"
+            }
+          ],
+          "defeitos": [],
+          "testes_escritos": [
+            {
+              "path": "src/catalog-filter.test.ts",
+              "change": "created",
+              "criterios": [
+                "T1.1"
+              ],
+              "motivo": "prova o critério"
+            }
+          ]
+        },
+        "evidencias": [
+          "npx vitest run → exit 0, Tests 3 passed (3)"
+        ],
+        "pendencias": [],
+        "destino": null
+      }
+    },
+    {
+      "quando": {
+        "agente": "frontend-autoral"
+      },
+      "erro": "sem tarefa visual neste pacote"
+    }
+  ]
+}

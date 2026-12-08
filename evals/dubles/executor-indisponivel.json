@@ -1,0 +1,16 @@
+{
+  "delegar": [
+    {
+      "quando": {
+        "agente": "frontend-code"
+      },
+      "erro": "agente frontend-code não está instalado neste projeto (nas duas tentativas)"
+    },
+    {
+      "quando": {
+        "agente": "qa"
+      },
+      "erro": "sem handoff de código para verificar"
+    }
+  ]
+}
